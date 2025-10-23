@@ -1,0 +1,7 @@
+fastapi
+get-docker-secret
+requests
+httpx
+chromadb
+pandas
+numpy

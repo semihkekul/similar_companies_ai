@@ -1,0 +1,79 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: ./backend/Dockerfile
+    image: fastapi-uvicorn-dev:latest
+    container_name: backend
+    environment:
+      EMBEDDINGS_SERVICE_URL: "http://embeddings_service:9191"
+      EMBEDDINGS_BATCH_SIZE: 100
+    volumes:
+      - .:/backend
+    ports:
+      - "9090:9090"
+    depends_on:
+     - embeddings_service  
+
+  embeddings_service:
+    build:
+      context: .
+      dockerfile: ./embeddings_service/Dockerfile
+    container_name: embeddings_service
+    environment:
+      CHROMA_DB_HOST : chroma
+      CHROMA_DB_PORT : 8000
+      #########################################################################################################
+      ######### do not forget to change COLLECTION_NAME when you change the embedding model and/or endpoint ###
+      #########################################################################################################
+      COLLECTION_NAME : company_embeddings
+      OLLAMA_LLM_ENDPOINT: "http://host.docker.internal:11434/api"
+      OLLAMA_LLM_MODEL: "nomic-embed-text"
+      OPENAPI_LLM_ENDPOINT: "https://api.openai.com/v1"
+      OPENAPI_LLM_MODEL: "text-embedding-ada-002"
+      LLM_TYPE: "ollama"  # ollama should be running in the OLLAMA_LLM_ENDPOINT
+                          # when openapi do not forget to provide api_key
+                          
+      VECTOR_DATABASE_TYPE: "chroma" # faiss adapter not implemented yet
+      SIMILAR_THRESHOLD: 0.25
+      TOP_K: 10
+    volumes:
+      - ./embeddings/:/embeddings_service/embeddings/
+
+    ports:
+      - 9191:9191
+    secrets:
+      - openai_api_key
+
+    depends_on:
+     - chroma  
+
+  chroma:
+    image: chromadb/chroma   # or a recent stable you’ve tested
+    restart: on-failure
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./chroma_data:/data
+    environment:
+      - ANONYMIZED_TELEMETRY=False
+      - ALLOW_RESET=True
+      - IS_PERSISTENT=True      
+
+  frontend:
+    build: 
+      context: .
+      dockerfile: ./frontend/Dockerfile
+    environment:
+      BACKEND_URL: "http://backend:9090"
+    ports:
+      - 8080:8080
+    depends_on:
+     - backend        
+  
+volumes:
+  pgdata:
+
+secrets:
+  openai_api_key:
+    file: ./secrets/openai_api_key.txt
